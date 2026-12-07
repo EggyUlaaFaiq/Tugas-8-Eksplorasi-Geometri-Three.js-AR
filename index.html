@@ -1,18 +1,60 @@
 <!DOCTYPE html>
-<html lang="en">
-  <head>
-    <script src="https://cdn.jsdelivr.net/npm/p5@2.3.4/lib/p5.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/p5.sound@0.4.2/dist/p5.sound.min.js"></script>
-    
-    
-    
-    <link rel="stylesheet" type="text/css" href="style.css">
-    <meta charset="utf-8" />
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello AR - Torus</title>
+  <style>body { margin: 0; overflow: hidden; }</style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+<script type="module">
+  import * as THREE from 'three';
+  import { ARButton } from 'three/addons/webxr/ARButton.js';
 
-  </head>
-  <body>
-    <main>
-    </main>
-    <script src="sketch.js"></script>
-  </body>
+  // 1. Buat Scene, Kamera, dan WebGLRenderer transparan (alpha: true)
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.xr.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  // Tombol Start AR
+  document.body.appendChild(ARButton.createButton(renderer));
+
+  // 2. Torus 3D dengan material realistis
+  const cube = new THREE.Mesh(
+    new THREE.TorusGeometry(0.15, 0.05, 16, 100),
+    new THREE.MeshStandardMaterial({
+      color: 0x0d9488,
+      roughness: 0.2,
+      metalness: 0.8
+    })
+  );
+  cube.position.set(0, 0, -1); // 1 meter di depan kamera
+  scene.add(cube);
+
+  // 3. Pencahayaan
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  directionalLight.position.set(1, 2, 1);
+  scene.add(directionalLight);
+  scene.add(new THREE.AmbientLight(0x404040));
+
+  // 4. Loop render (torus berputar pelan)
+  renderer.setAnimationLoop(() => {
+    cube.rotation.x += 0.01;
+    cube.rotation.y += 0.015;
+    renderer.render(scene, camera);
+  });
+</script>
+</body>
 </html>
