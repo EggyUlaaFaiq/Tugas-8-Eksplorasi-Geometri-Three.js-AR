@@ -3,8 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello AR - Torus</title>
-  <style>body { margin: 0; overflow: hidden; }</style>
+  <title>Hello AR - Torus (kamera langsung)</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; }
+    #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    canvas { position: fixed; inset: 0; }
+    #info {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
+      color: #fff; background: #000c; padding: 8px 12px;
+      font: 14px sans-serif; border-radius: 8px;
+    }
+  </style>
   <script type="importmap">
     {
       "imports": {
@@ -15,64 +24,65 @@
   </script>
 </head>
 <body>
+<video id="video" autoplay playsinline muted></video>
+<div id="info">Membuka kamera...</div>
+
 <script type="module">
   import * as THREE from 'three';
-  import { ARButton } from 'three/addons/webxr/ARButton.js';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-  // Kotak status (untuk mendiagnosis masalah)
-  const info = document.createElement('div');
-  info.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;color:#fff;background:#000a;padding:8px 12px;font:14px sans-serif;z-index:10;border-radius:8px';
-  document.body.appendChild(info);
+  const info = document.getElementById('info');
+  const video = document.getElementById('video');
 
+  // Buka kamera belakang langsung
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    .then((stream) => {
+      video.srcObject = stream;
+      info.textContent = 'Kamera aktif. Kamera virtual mengitari torus.';
+      setTimeout(() => { info.style.display = 'none'; }, 3000);
+    })
+    .catch((e) => {
+      info.textContent = 'Kamera gagal dibuka: ' + e.message + ' (izinkan kamera lewat ikon di samping alamat situs).';
+    });
+
+  // Scene, kamera, renderer transparan
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 20);
+  camera.position.set(0, 0.2, 0.8);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.xr.enabled = true;
   document.body.appendChild(renderer.domElement);
 
-  // Cek dukungan AR di perangkat ini
-  if (!navigator.xr) {
-    info.textContent = 'WebXR tidak tersedia. Buka lewat Chrome Android (bukan Brave atau browser dalam aplikasi).';
-  } else {
-    navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
-      info.textContent = ok
-        ? 'AR didukung. Tekan START AR.'
-        : 'AR TIDAK didukung di perangkat/browser ini (cek ARCore dan Chrome).';
-    });
-  }
-
-  // Tombol Start AR (dom-overlay agar kotak status tetap terlihat saat AR)
-  document.body.appendChild(ARButton.createButton(renderer, {
-    optionalFeatures: ['dom-overlay'],
-    domOverlay: { root: document.body }
-  }));
-
-  renderer.xr.addEventListener('sessionstart', () => {
-    info.textContent = 'AR aktif: torus berada 1 meter di depan kamera.';
-  });
-  renderer.xr.addEventListener('sessionend', () => {
-    info.textContent = 'AR berhenti.';
-  });
-
-  const cube = new THREE.Mesh(
+  // Torus sesuai ketentuan tugas
+  const torus = new THREE.Mesh(
     new THREE.TorusGeometry(0.15, 0.05, 16, 100),
     new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.2, metalness: 0.8 })
   );
-  cube.position.set(0, 0, -1);
-  scene.add(cube);
+  scene.add(torus);
 
+  // Pencahayaan sesuai ketentuan tugas
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
   directionalLight.position.set(1, 2, 1);
   scene.add(directionalLight);
   scene.add(new THREE.AmbientLight(0x404040));
 
+  // Kamera mengitari torus otomatis (bisa juga digeser dengan jari)
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 6; // sekitar satu putaran per 10 detik
+  controls.enableDamping = true;
+
   renderer.setAnimationLoop(() => {
-    cube.rotation.x += 0.01;
-    cube.rotation.y += 0.015;
+    controls.update();
     renderer.render(scene, camera);
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
   });
 </script>
 </body>
