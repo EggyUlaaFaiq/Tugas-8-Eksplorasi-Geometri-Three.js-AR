@@ -3,102 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello AR - Torus (Marker Hiro)</title>
+  <title>Hello AR - Torus</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #000; }
+    body { margin: 0; overflow: hidden; }
     #info {
       position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
       color: #fff; background: #000c; padding: 8px 12px;
-      font: 14px sans-serif; border-radius: 8px; pointer-events: none;
+      font: 14px sans-serif; border-radius: 8px;
     }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/three.js/build/ar-threex.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-<div id="info">Memuat kamera... Izinkan akses kamera.</div>
+<div id="info">Memuat...</div>
 
+<!-- Skrip biasa: menampilkan semua error di layar -->
 <script>
+  window.addEventListener('error', function (e) {
+    document.getElementById('info').textContent = 'ERROR: ' + (e.message || 'gagal memuat skrip');
+  });
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { ARButton } from 'three/addons/webxr/ARButton.js';
+
   const info = document.getElementById('info');
 
-  // Renderer transparan agar gambar kamera terlihat di belakang objek 3D
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
+
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setClearColor(new THREE.Color('lightgrey'), 0);
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.domElement.style.cssText = 'position:absolute;top:0;left:0';
+  renderer.xr.enabled = true;
   document.body.appendChild(renderer.domElement);
 
-  const scene = new THREE.Scene();
-  const camera = new THREE.Camera();
-  scene.add(camera);
+  // Cek dukungan AR
+  if (!navigator.xr) {
+    info.textContent = 'WebXR tidak tersedia. Pakai Chrome Android.';
+  } else {
+    navigator.xr.isSessionSupported('immersive-ar')
+      .then(function (ok) {
+        info.textContent = ok
+          ? 'AR didukung. Tekan START AR.'
+          : 'AR TIDAK didukung di perangkat/browser ini.';
+      })
+      .catch(function (e) { info.textContent = 'Cek AR gagal: ' + e.message; });
+  }
 
-  // 1. Pencahayaan sesuai ketentuan tugas
+  // Tombol Start AR (tanpa dom-overlay)
+  const tombol = ARButton.createButton(renderer);
+  tombol.style.background = '#0d9488';
+  tombol.style.color = '#fff';
+  document.body.appendChild(tombol);
+
+  renderer.xr.addEventListener('sessionstart', function () { info.style.display = 'none'; });
+  renderer.xr.addEventListener('sessionend', function () { info.style.display = 'block'; info.textContent = 'AR berhenti.'; });
+
+  // Torus
+  const cube = new THREE.Mesh(
+    new THREE.TorusGeometry(0.15, 0.05, 16, 100),
+    new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.2, metalness: 0.8 })
+  );
+  cube.position.set(0, 0, -1);
+  scene.add(cube);
+
+  // Pencahayaan
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
   directionalLight.position.set(1, 2, 1);
   scene.add(directionalLight);
   scene.add(new THREE.AmbientLight(0x404040));
 
-  // Pantulan lingkungan agar material logam tampak terang
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-
-  // Grup yang menempel pada marker (objek di dalamnya terkunci di dunia nyata)
-  const markerRoot = new THREE.Group();
-  scene.add(markerRoot);
-
-  // 2. Geometri dan material sesuai ketentuan tugas
-  const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0x0d9488,
-    roughness: 0.2,
-    metalness: 0.8
-  });
-  const torus = new THREE.Mesh(geometry, material);
-  torus.scale.setScalar(2);     // diperbesar agar terlihat jelas di atas marker
-  torus.position.y = 0.4;       // melayang di atas marker
-  markerRoot.add(torus);
-
-  // 3. Pelacakan marker (AR.js)
-  const arSource = new THREEx.ArToolkitSource({ sourceType: 'webcam' });
-
-  function onResize() {
-    arSource.onResizeElement();
-    arSource.copyElementSizeTo(renderer.domElement);
-    if (arContext.arController !== null) {
-      arSource.copyElementSizeTo(arContext.arController.canvas);
-    }
-  }
-  arSource.init(function () { setTimeout(onResize, 500); }, function () {
-    info.textContent = 'Kamera gagal dibuka. Izinkan kamera lalu muat ulang halaman.';
-  });
-  window.addEventListener('resize', onResize);
-
-  const arContext = new THREEx.ArToolkitContext({
-    cameraParametersUrl: 'camera_para.dat',
-    detectionMode: 'mono'
-  });
-  arContext.init(function () {
-    camera.projectionMatrix.copy(arContext.getProjectionMatrix());
-  });
-
-  new THREEx.ArMarkerControls(arContext, markerRoot, {
-    type: 'pattern',
-    patternUrl: 'patt.hiro'
-  });
-
-  // Loop render
-  function animate() {
-    requestAnimationFrame(animate);
-    if (arSource.ready === false) return;
-    arContext.update(arSource.domElement);
-    torus.rotation.y += 0.01;
-    info.style.display = markerRoot.visible ? 'none' : 'block';
-    if (!markerRoot.visible) info.textContent = 'Arahkan kamera ke marker Hiro.';
+  renderer.setAnimationLoop(function () {
+    cube.rotation.x += 0.01;
+    cube.rotation.y += 0.015;
     renderer.render(scene, camera);
-  }
-  animate();
+  });
 </script>
 </body>
 </html>
