@@ -1,18 +1,59 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello AR - Torus</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>p5 Torus</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
   <style>
-    body { margin: 0; overflow: hidden; background: #000; }
-    #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    canvas { position: fixed; inset: 0; touch-action: none; }
-    #info {
-      position: fixed; top: 70px; left: 20px; right: 20px; z-index: 10;
-      color: #fff; background: #000c; padding: 8px 12px;
-      font: 14px sans-serif; border-radius: 8px; pointer-events: none;
+    body { margin: 0; overflow: hidden; background: #fff; }
+    #p5-console { position: fixed; left: 12px; top: 12px; z-index: 10; padding: 8px 12px;
+      background: rgba(0,0,0,.7); color: #0f0; font: 13px monospace; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <audio id="click-sound" src="click.mp3" preload="auto"></audio>
+  <div id="p5-console">&gt; Loading...</div>
+
+  <script>
+    // Skala: 1 unit three.js (meter) = 1000 unit p5.
+    // TorusGeometry(0.15, 0.05, 16, 100) -> torus(150, 50, 100, 16)
+    const sound = document.getElementById('click-sound');
+    const logEl = document.getElementById('p5-console');
+
+    function setup() {
+      createCanvas(windowWidth, windowHeight, WEBGL);
+      setTimeout(() => logEl.textContent = '> System Ready.', 1000);
     }
-    #tombol {
-      position: fixed; top: 20px; left: 20px; z-index: 20;
-      padding: 10px 24px;
+
+    function draw() {
+      background(255);
+
+      // Kamera mengitari objek: 1 putaran = 10 detik
+      const a = millis() / 1000 * TWO_PI / 10;
+      camera(sin(a) * 700, -200, cos(a) * 700, 0, 0, 0, 0, 1, 0);
+
+      // Pencahayaan: AmbientLight(0x404040) + DirectionalLight putih
+      ambientLight(64, 64, 64);
+      directionalLight(255, 255, 255, -1, 1, -1);
+
+      // Material setara color 0x0d9488, roughness 0.2, metalness 0.8
+      noStroke();
+      specularMaterial(13, 148, 136);
+      shininess(80);
+      if (typeof metalness === 'function') metalness(80);
+
+      rotateY(frameCount * 0.01);
+      torus(150, 50, 100, 16);
+    }
+
+    function mousePressed() {
+      sound.currentTime = 0;
+      sound.play().catch(() => {});
+      logEl.textContent = '> Interaction: Tap Detected.';
+    }
+
+    function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+  </script>
+</body>
+</html>
