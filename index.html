@@ -3,146 +3,102 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello AR - Torus</title>
+  <title>Hello AR - Torus (Marker Hiro)</title>
   <style>
     body { margin: 0; overflow: hidden; background: #000; }
-    #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    canvas { position: fixed; inset: 0; touch-action: none; }
     #info {
-      position: fixed; top: 70px; left: 20px; right: 20px; z-index: 10;
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
       color: #fff; background: #000c; padding: 8px 12px;
       font: 14px sans-serif; border-radius: 8px; pointer-events: none;
     }
-    #tombol {
-      position: fixed; top: 20px; left: 20px; z-index: 20;
-      padding: 10px 24px; font-size: 16px; border: 0; border-radius: 8px;
-      background: #0d9488; color: #fff;
-    }
   </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/three.js/build/ar-threex.js"></script>
 </head>
 <body>
-<video id="video" autoplay playsinline muted></video>
-<button id="tombol">BERHENTI</button>
-<div id="info">Membuka kamera...</div>
+<div id="info">Memuat kamera... Izinkan akses kamera.</div>
 
-<script type="module">
-  import * as THREE from 'three';
-  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-
+<script>
   const info = document.getElementById('info');
-  const video = document.getElementById('video');
-  const tombol = document.getElementById('tombol');
 
-  // Kamera belakang sebagai latar (hapus blok ini jika tidak ingin latar kamera)
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-    .then((stream) => {
-      video.srcObject = stream;
-      info.textContent = 'Drag untuk menggeser torus. Kamera mengitarinya otomatis.';
-      setTimeout(() => { info.style.display = 'none'; }, 4000);
-    })
-    .catch((e) => {
-      info.textContent = 'Kamera gagal dibuka: ' + e.message;
-    });
-
-  // Scene, kamera, renderer transparan
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 20);
-
+  // Renderer transparan agar gambar kamera terlihat di belakang objek 3D
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setClearColor(new THREE.Color('lightgrey'), 0);
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.domElement.style.cssText = 'position:absolute;top:0;left:0';
   document.body.appendChild(renderer.domElement);
 
-  // Geometri torus sesuai ketentuan tugas
-  const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
+  const scene = new THREE.Scene();
+  const camera = new THREE.Camera();
+  scene.add(camera);
 
-  // Material sesuai ketentuan tugas
-  const material = new THREE.MeshStandardMaterial({
-    color: 0x0d9488,
-    roughness: 0.2,
-    metalness: 0.8
-  });
-
-  const torus = new THREE.Mesh(geometry, material);
-  scene.add(torus);
-
-  // Pencahayaan sesuai ketentuan tugas
+  // 1. Pencahayaan sesuai ketentuan tugas
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
   directionalLight.position.set(1, 2, 1);
   scene.add(directionalLight);
   scene.add(new THREE.AmbientLight(0x404040));
 
-  // Pantulan lingkungan agar logam tampak terang
+  // Pantulan lingkungan agar material logam tampak terang
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 
-  //  Kamera mengitari 
-  const RADIUS = 0.8;
-  const TINGGI = 0.2;
-  let berputar = true;
-  let sudut = 0;
+  // Grup yang menempel pada marker (objek di dalamnya terkunci di dunia nyata)
+  const markerRoot = new THREE.Group();
+  scene.add(markerRoot);
 
-  tombol.addEventListener('click', () => {
-    berputar = !berputar;
-    tombol.textContent = berputar ? 'BERHENTI' : 'PUTAR';
+  // 2. Geometri dan material sesuai ketentuan tugas
+  const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x0d9488,
+    roughness: 0.2,
+    metalness: 0.8
   });
+  const torus = new THREE.Mesh(geometry, material);
+  torus.scale.setScalar(2);     // diperbesar agar terlihat jelas di atas marker
+  torus.position.y = 0.4;       // melayang di atas marker
+  markerRoot.add(torus);
 
-  
-  const BATAS = 0.5;                      // jarak geser maksimal dari pusat (meter)
-  let menggeser = false;
-  let lastX = 0, lastY = 0;
+  // 3. Pelacakan marker (AR.js)
+  const arSource = new THREEx.ArToolkitSource({ sourceType: 'webcam' });
 
-  function geser(dx, dy) {
-    const k = 0.924 / window.innerHeight; // piksel -> meter di jarak torus
-    const kananX = Math.cos(sudut), kananZ = -Math.sin(sudut);   // arah kanan layar
-    const depanX = Math.sin(sudut), depanZ = Math.cos(sudut);    // arah menuju kamera
-    torus.position.x += (kananX * dx + depanX * dy) * k;
-    torus.position.z += (kananZ * dx + depanZ * dy) * k;
-
-    const jarak = Math.hypot(torus.position.x, torus.position.z);
-    if (jarak > BATAS) {
-      torus.position.x = torus.position.x / jarak * BATAS;
-      torus.position.z = torus.position.z / jarak * BATAS;
+  function onResize() {
+    arSource.onResizeElement();
+    arSource.copyElementSizeTo(renderer.domElement);
+    if (arContext.arController !== null) {
+      arSource.copyElementSizeTo(arContext.arController.canvas);
     }
   }
+  arSource.init(function () { setTimeout(onResize, 500); }, function () {
+    info.textContent = 'Kamera gagal dibuka. Izinkan kamera lalu muat ulang halaman.';
+  });
+  window.addEventListener('resize', onResize);
 
-  const kanvas = renderer.domElement;
-  kanvas.addEventListener('pointerdown', (e) => {
-    menggeser = true;
-    lastX = e.clientX; lastY = e.clientY;
-    kanvas.setPointerCapture(e.pointerId);
+  const arContext = new THREEx.ArToolkitContext({
+    cameraParametersUrl: 'camera_para.dat',
+    detectionMode: 'mono'
   });
-  kanvas.addEventListener('pointermove', (e) => {
-    if (!menggeser) return;
-    geser(e.clientX - lastX, e.clientY - lastY);
-    lastX = e.clientX; lastY = e.clientY;
+  arContext.init(function () {
+    camera.projectionMatrix.copy(arContext.getProjectionMatrix());
   });
-  kanvas.addEventListener('pointerup', () => { menggeser = false; });
-  kanvas.addEventListener('pointercancel', () => { menggeser = false; });
+
+  new THREEx.ArMarkerControls(arContext, markerRoot, {
+    type: 'pattern',
+    patternUrl: 'patt.hiro'
+  });
 
   // Loop render
-  renderer.setAnimationLoop(() => {
-    if (berputar) sudut += 0.0105;        // satu putaran penuh sekitar 10 detik
-    camera.position.set(RADIUS * Math.sin(sudut), TINGGI, RADIUS * Math.cos(sudut));
-    camera.lookAt(0, 0, 0);
-
-    torus.rotation.y += 0.01;             // torus juga berputar pelan di porosnya
+  function animate() {
+    requestAnimationFrame(animate);
+    if (arSource.ready === false) return;
+    arContext.update(arSource.domElement);
+    torus.rotation.y += 0.01;
+    info.style.display = markerRoot.visible ? 'none' : 'block';
+    if (!markerRoot.visible) info.textContent = 'Arahkan kamera ke marker Hiro.';
     renderer.render(scene, camera);
-  });
-
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+  }
+  animate();
 </script>
 </body>
 </html>
