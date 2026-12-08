@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hello AR - Torus (kamera langsung)</title>
+  <title>Hello AR - Torus</title>
   <style>
     body { margin: 0; overflow: hidden; background: #000; }
     #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -34,7 +34,7 @@
   const info = document.getElementById('info');
   const video = document.getElementById('video');
 
-  // Buka kamera belakang langsung
+  // Buka kamera belakang
   navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
     .then((stream) => {
       video.srcObject = stream;
@@ -42,7 +42,7 @@
       setTimeout(() => { info.style.display = 'none'; }, 3000);
     })
     .catch((e) => {
-      info.textContent = 'Kamera gagal dibuka: ' + e.message + ' (izinkan kamera lewat ikon di samping alamat situs).';
+      info.textContent = 'Kamera gagal dibuka: ' + e.message;
     });
 
   // Scene, kamera, renderer transparan
@@ -55,23 +55,29 @@
   renderer.setSize(window.innerWidth, window.innerHeight);
   document.body.appendChild(renderer.domElement);
 
-  // Torus sesuai ketentuan tugas
-  const torus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.15, 0.05, 16, 100),
-    new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.2, metalness: 0.8 })
-  );
+  // 1. Geometri torus parametrik
+  const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
+
+  // 2. Material PBR realistis
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x0d9488,
+    roughness: 0.2,
+    metalness: 0.8
+  });
+
+  const torus = new THREE.Mesh(geometry, material);
   scene.add(torus);
 
-  // Pencahayaan sesuai ketentuan tugas
+  // 3. Pencahayaan
   const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
   directionalLight.position.set(1, 2, 1);
   scene.add(directionalLight);
   scene.add(new THREE.AmbientLight(0x404040));
 
-  // Kamera mengitari torus otomatis (bisa juga digeser dengan jari)
+  // Kamera mengitari torus otomatis (sekitar 10 detik per putaran)
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.autoRotate = true;
-  controls.autoRotateSpeed = 6; // sekitar satu putaran per 10 detik
+  controls.autoRotateSpeed = 6;
   controls.enableDamping = true;
 
   renderer.setAnimationLoop(() => {
