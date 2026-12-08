@@ -4,14 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hello AR - Torus</title>
-  <style>
-    body { margin: 0; overflow: hidden; }
-    #info {
-      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 10;
-      color: #fff; background: #000c; padding: 8px 12px;
-      font: 14px sans-serif; border-radius: 8px;
-    }
-  </style>
+  <style>body { margin: 0; overflow: hidden; }</style>
   <script type="importmap">
     {
       "imports": {
@@ -22,20 +15,15 @@
   </script>
 </head>
 <body>
-<div id="info">Memuat...</div>
-
-<!-- Skrip biasa: menampilkan semua error di layar -->
-<script>
-  window.addEventListener('error', function (e) {
-    document.getElementById('info').textContent = 'ERROR: ' + (e.message || 'gagal memuat skrip');
-  });
-</script>
-
 <script type="module">
   import * as THREE from 'three';
   import { ARButton } from 'three/addons/webxr/ARButton.js';
 
-  const info = document.getElementById('info');
+  // Kotak status (untuk mendiagnosis masalah)
+  const info = document.createElement('div');
+  info.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;color:#fff;background:#000a;padding:8px 12px;font:14px sans-serif;z-index:10;border-radius:8px';
+  info.textContent = 'Memeriksa dukungan AR...';
+  document.body.appendChild(info);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 20);
@@ -46,29 +34,36 @@
   renderer.xr.enabled = true;
   document.body.appendChild(renderer.domElement);
 
-  // Cek dukungan AR
+  // Cek dukungan AR di perangkat ini
   if (!navigator.xr) {
-    info.textContent = 'WebXR tidak tersedia. Pakai Chrome Android.';
+    info.textContent = 'WebXR tidak tersedia. Buka lewat Chrome Android (bukan Brave atau browser dalam aplikasi).';
   } else {
-    navigator.xr.isSessionSupported('immersive-ar')
-      .then(function (ok) {
-        info.textContent = ok
-          ? 'AR didukung. Tekan START AR.'
-          : 'AR TIDAK didukung di perangkat/browser ini.';
-      })
-      .catch(function (e) { info.textContent = 'Cek AR gagal: ' + e.message; });
+    navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
+      info.textContent = ok
+        ? 'AR didukung. Tekan START AR.'
+        : 'AR TIDAK didukung di perangkat/browser ini (cek ARCore dan Chrome).';
+    }).catch((e) => {
+      info.textContent = 'Error cek AR: ' + e.message;
+    });
   }
 
-  // Tombol Start AR (tanpa dom-overlay)
-  const tombol = ARButton.createButton(renderer);
+  // Tombol Start AR (dom-overlay agar kotak status tetap terlihat saat AR)
+  const tombol = ARButton.createButton(renderer, {
+    optionalFeatures: ['dom-overlay'],
+    domOverlay: { root: document.body }
+  });
   tombol.style.background = '#0d9488';
   tombol.style.color = '#fff';
   document.body.appendChild(tombol);
 
-  renderer.xr.addEventListener('sessionstart', function () { info.style.display = 'none'; });
-  renderer.xr.addEventListener('sessionend', function () { info.style.display = 'block'; info.textContent = 'AR berhenti.'; });
+  renderer.xr.addEventListener('sessionstart', () => {
+    info.textContent = 'AR aktif: torus berada 1 meter di depan kamera.';
+  });
+  renderer.xr.addEventListener('sessionend', () => {
+    info.textContent = 'AR berhenti.';
+  });
 
-  // Torus
+  // Torus 3D dengan material realistis
   const cube = new THREE.Mesh(
     new THREE.TorusGeometry(0.15, 0.05, 16, 100),
     new THREE.MeshStandardMaterial({ color: 0x0d9488, roughness: 0.2, metalness: 0.8 })
@@ -82,7 +77,8 @@
   scene.add(directionalLight);
   scene.add(new THREE.AmbientLight(0x404040));
 
-  renderer.setAnimationLoop(function () {
+  // Loop render
+  renderer.setAnimationLoop(() => {
     cube.rotation.x += 0.01;
     cube.rotation.y += 0.015;
     renderer.render(scene, camera);
