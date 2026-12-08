@@ -1,59 +1,148 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>p5 Torus</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hello AR - Torus</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #fff; }
-    #p5-console { position: fixed; left: 12px; top: 12px; z-index: 10; padding: 8px 12px;
-      background: rgba(0,0,0,.7); color: #0f0; font: 13px monospace; border-radius: 4px; }
+    body { margin: 0; overflow: hidden; background: #000; }
+    #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    canvas { position: fixed; inset: 0; touch-action: none; }
+    #info {
+      position: fixed; top: 70px; left: 20px; right: 20px; z-index: 10;
+      color: #fff; background: #000c; padding: 8px 12px;
+      font: 14px sans-serif; border-radius: 8px; pointer-events: none;
+    }
+    #tombol {
+      position: fixed; top: 20px; left: 20px; z-index: 20;
+      padding: 10px 24px; font-size: 16px; border: 0; border-radius: 8px;
+      background: #0d9488; color: #fff;
+    }
   </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <audio id="click-sound" src="click.mp3" preload="auto"></audio>
-  <div id="p5-console">&gt; Loading...</div>
+<video id="video" autoplay playsinline muted></video>
+<button id="tombol">BERHENTI</button>
+<div id="info">Membuka kamera...</div>
 
-  <script>
-    // Skala: 1 unit three.js (meter) = 1000 unit p5.
-    // TorusGeometry(0.15, 0.05, 16, 100) -> torus(150, 50, 100, 16)
-    const sound = document.getElementById('click-sound');
-    const logEl = document.getElementById('p5-console');
+<script type="module">
+  import * as THREE from 'three';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-    function setup() {
-      createCanvas(windowWidth, windowHeight, WEBGL);
-      setTimeout(() => logEl.textContent = '> System Ready.', 1000);
+  const info = document.getElementById('info');
+  const video = document.getElementById('video');
+  const tombol = document.getElementById('tombol');
+
+  // Kamera belakang sebagai latar (hapus blok ini jika tidak ingin latar kamera)
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    .then((stream) => {
+      video.srcObject = stream;
+      info.textContent = 'Drag untuk menggeser torus. Kamera mengitarinya otomatis.';
+      setTimeout(() => { info.style.display = 'none'; }, 4000);
+    })
+    .catch((e) => {
+      info.textContent = 'Kamera gagal dibuka: ' + e.message;
+    });
+
+  // Scene, kamera, renderer transparan
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 20);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  // Geometri torus sesuai ketentuan tugas
+  const geometry = new THREE.TorusGeometry(0.15, 0.05, 16, 100);
+
+  // Material sesuai ketentuan tugas
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x0d9488,
+    roughness: 0.2,
+    metalness: 0.8
+  });
+
+  const torus = new THREE.Mesh(geometry, material);
+  scene.add(torus);
+
+  // Pencahayaan sesuai ketentuan tugas
+  const directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  directionalLight.position.set(1, 2, 1);
+  scene.add(directionalLight);
+  scene.add(new THREE.AmbientLight(0x404040));
+
+  // Pantulan lingkungan agar logam tampak terang
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  //  Kamera mengitari 
+  const RADIUS = 0.8;
+  const TINGGI = 0.2;
+  let berputar = true;
+  let sudut = 0;
+
+  tombol.addEventListener('click', () => {
+    berputar = !berputar;
+    tombol.textContent = berputar ? 'BERHENTI' : 'PUTAR';
+  });
+
+  
+  const BATAS = 0.5;                      // jarak geser maksimal dari pusat (meter)
+  let menggeser = false;
+  let lastX = 0, lastY = 0;
+
+  function geser(dx, dy) {
+    const k = 0.924 / window.innerHeight; // piksel -> meter di jarak torus
+    const kananX = Math.cos(sudut), kananZ = -Math.sin(sudut);   // arah kanan layar
+    const depanX = Math.sin(sudut), depanZ = Math.cos(sudut);    // arah menuju kamera
+    torus.position.x += (kananX * dx + depanX * dy) * k;
+    torus.position.z += (kananZ * dx + depanZ * dy) * k;
+
+    const jarak = Math.hypot(torus.position.x, torus.position.z);
+    if (jarak > BATAS) {
+      torus.position.x = torus.position.x / jarak * BATAS;
+      torus.position.z = torus.position.z / jarak * BATAS;
     }
+  }
 
-    function draw() {
-      background(255);
+  const kanvas = renderer.domElement;
+  kanvas.addEventListener('pointerdown', (e) => {
+    menggeser = true;
+    lastX = e.clientX; lastY = e.clientY;
+    kanvas.setPointerCapture(e.pointerId);
+  });
+  kanvas.addEventListener('pointermove', (e) => {
+    if (!menggeser) return;
+    geser(e.clientX - lastX, e.clientY - lastY);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  kanvas.addEventListener('pointerup', () => { menggeser = false; });
+  kanvas.addEventListener('pointercancel', () => { menggeser = false; });
 
-      // Kamera mengitari objek: 1 putaran = 10 detik
-      const a = millis() / 1000 * TWO_PI / 10;
-      camera(sin(a) * 700, -200, cos(a) * 700, 0, 0, 0, 0, 1, 0);
+  // Loop render
+  renderer.setAnimationLoop(() => {
+    if (berputar) sudut += 0.0105;        // satu putaran penuh sekitar 10 detik
+    camera.position.set(RADIUS * Math.sin(sudut), TINGGI, RADIUS * Math.cos(sudut));
+    camera.lookAt(0, 0, 0);
 
-      // Pencahayaan: AmbientLight(0x404040) + DirectionalLight putih
-      ambientLight(64, 64, 64);
-      directionalLight(255, 255, 255, -1, 1, -1);
+    torus.rotation.y += 0.01;             // torus juga berputar pelan di porosnya
+    renderer.render(scene, camera);
+  });
 
-      // Material setara color 0x0d9488, roughness 0.2, metalness 0.8
-      noStroke();
-      specularMaterial(13, 148, 136);
-      shininess(80);
-      if (typeof metalness === 'function') metalness(80);
-
-      rotateY(frameCount * 0.01);
-      torus(150, 50, 100, 16);
-    }
-
-    function mousePressed() {
-      sound.currentTime = 0;
-      sound.play().catch(() => {});
-      logEl.textContent = '> Interaction: Tap Detected.';
-    }
-
-    function windowResized() { resizeCanvas(windowWidth, windowHeight); }
-  </script>
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+</script>
 </body>
 </html>
